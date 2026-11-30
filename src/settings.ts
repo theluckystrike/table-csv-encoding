@@ -1,5 +1,5 @@
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import type TableCsvEncodingPlugin from './main';
 import { PRO_UI } from './pro';
 import type { TableCsvOptions } from './core/index';
@@ -28,7 +28,7 @@ export class TableCsvSettingTab extends PluginSettingTab {
   return [
    { name: 'Output folder', desc: 'Use an existing vault folder. Leave empty to use the source note folder.', control: { type: 'text', key: 'outputFolder', defaultValue: '' } },
    { name: 'Folder for Pro batches', desc: 'An empty path scans the vault.', control: { type: 'text', key: 'batchFolder', defaultValue: '' } },
-   ...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
+   { name: 'Pro catalog value', visible: () => !this.owner.pro || proNoticeKind(this.owner.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'table-csv-encoding', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
   ];
  }
 }
