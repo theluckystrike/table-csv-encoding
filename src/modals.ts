@@ -34,7 +34,9 @@ export class ExportModal extends Modal {
   new Setting(this.contentEl).setName('Table').addDropdown((d) => {
    for (const [i, table] of this.tables.entries()) d.addOption(String(i), `${i + 1}: ${table.rows[0]?.join(' / ')} (line ${table.line})`);
    d.setValue(String(this.index)).onChange((value) => {
-    this.index = Number(value); this.name = this.source.basename + '-table-' + (this.index + 1);
+    const next = Number(value);
+    if (!Number.isInteger(next) || next < 0 || next >= this.tables.length) return;
+    this.index = next; this.name = this.source.basename + '-table-' + (this.index + 1);
     this.setNameInput(this.name); this.update();
    });
   });
@@ -57,7 +59,8 @@ export class ExportModal extends Modal {
   this.update();
  }
  update(): void {
-  const table = this.tables[this.index]!;
+  const table = this.tables[this.index];
+  if (!table) return;
   let stem: string;
   try { stem = csvFileStem(this.name); } catch { stem = '(enter a file name)'; }
   this.info?.setText(table.problem ?? `${table.rows.length - 1} data rows · ${table.rows[0]!.length} columns · UTF-8 ${this.options.bom ? 'with BOM (EF BB BF)' : 'without BOM'} · ${stem}.csv`);
@@ -65,7 +68,13 @@ export class ExportModal extends Modal {
   this.preview?.setText(csv.replace(/^\uFEFF/, '').slice(0, 30000));
   if (this.saveButton) this.saveButton.disabled = !!table.problem || stem === '(enter a file name)';
  }
- onClose(): void { this.contentEl.empty(); }
+ onClose(): void {
+  this.preview = null;
+  this.info = null;
+  this.saveButton = null;
+  if (this.owner.modal === this) this.owner.modal = null;
+  this.contentEl.empty();
+ }
 }
 
 export class BatchModal extends Modal {
@@ -103,5 +112,11 @@ export class BatchModal extends Modal {
    catch (error) { new Notice(error instanceof Error ? error.message : 'The batch failed.'); b.setDisabled(false); }
   }));
  }
- onClose(): void { this.closed = true; this.plan = null; this.contentEl.empty(); }
+ onClose(): void {
+  this.closed = true;
+  this.plan = null;
+  this.list = null;
+  if (this.owner.modal === this) this.owner.modal = null;
+  this.contentEl.empty();
+ }
 }

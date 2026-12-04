@@ -6,7 +6,8 @@ export const TABLE_CSV_LIMIT = 2 * 1024 * 1024;
 
 /** Pipe escapes become cell text. Other Markdown stays as source text. */
 export function splitMarkdownCsvRow(line: string): string[] {
-	const text = line.trim();
+	if (typeof line !== 'string') return [];
+	const text = line.replace(/^\uFEFF/, '').replace(/\r$/, '').trim();
 	const cells: string[] = [];
 	let cell = '';
 	for (let i = 0; i < text.length; i++) {
@@ -23,6 +24,7 @@ export function splitMarkdownCsvRow(line: string): string[] {
 }
 
 export function markdownCsvTables(source: string): MarkdownCsvTable[] {
+	if (typeof source !== 'string' || !source) return [];
 	if (source.length > TABLE_CSV_LIMIT) throw new Error('The note exceeds 2,097,152 characters. Use a smaller note.');
 	// Remove quote markers only in the parsing copy. Keep source line numbers.
 	const lines = scanLines(source).map((line) => {
@@ -71,13 +73,23 @@ export function markdownCsvTables(source: string): MarkdownCsvTable[] {
 
 /** RFC 4180 quoting, with the selected delimiter. A BOM is an explicit file option. */
 export function encodeTableCsv(rows: readonly (readonly string[])[], options: TableCsvOptions): string {
-	const records = options.headers ? rows : rows.slice(1);
-	const quote = (cell: string): string => cell.includes(options.delimiter) || /["\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
-	return (options.bom ? '\uFEFF' : '') + records.map((row) => row.map(quote).join(options.delimiter)).join('\r\n') + (records.length ? '\r\n' : '');
+	const delimiter: TableCsvOptions['delimiter'] = options?.delimiter === ';' || options?.delimiter === '\t' ? options.delimiter : ',';
+	const bom = Boolean(options?.bom);
+	const headers = options?.headers ?? true;
+	if (!Array.isArray(rows) || !rows.length) return bom ? '\uFEFF' : '';
+	const records = headers ? rows : rows.slice(1);
+	const quote = (rawCell: string): string => {
+		const cell = rawCell == null ? '' : String(rawCell);
+		return cell.includes(delimiter) || /["\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+	};
+	return (bom ? '\uFEFF' : '') + records.map((row) => (Array.isArray(row) ? row : []).map(quote).join(delimiter)).join('\r\n') + (records.length ? '\r\n' : '');
 }
 
+const WINDOWS_RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+
 export function csvFileStem(value: string): string {
-	const cleaned = value.normalize('NFC').replace(/\.csv$/i, '').replace(/[\p{Cc}/\\:*?"<>|]/gu, '_').replace(/^[. ]+|[. ]+$/g, '');
+	if (typeof value !== 'string') throw new Error('Enter a file name.');
+	const cleaned = value.replace(/^\uFEFF/, '').normalize('NFC').replace(/\.csv$/i, '').replace(/[\p{Cc}/\\:*?"<>|]/gu, '_').replace(/^[. ]+|[. ]+$/g, '');
 	let stem = '';
 	let bytes = 0;
 	for (const character of cleaned) {
@@ -87,5 +99,6 @@ export function csvFileStem(value: string): string {
 		stem += character; bytes += length;
 	}
 	if (!stem || stem === '.' || stem === '..') throw new Error('Enter a file name.');
+	if (WINDOWS_RESERVED.test(stem)) stem = '_' + stem;
 	return stem;
 }

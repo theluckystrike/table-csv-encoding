@@ -8,7 +8,7 @@ import { helloSettingItems } from './hello/settings';
 export interface TableCsvSettings extends TableCsvOptions { outputFolder: string; batchFolder: string }
 export const DEFAULT_SETTINGS: TableCsvSettings = { delimiter: ',', bom: true, headers: true, outputFolder: '', batchFolder: '' };
 export function normalizeSettings(saved: Partial<TableCsvSettings> | null | undefined): TableCsvSettings {
- const s = saved ?? {};
+ const s = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
  return {
   delimiter: s.delimiter === ';' || s.delimiter === '\t' ? s.delimiter : ',',
   bom: typeof s.bom === 'boolean' ? s.bom : true,

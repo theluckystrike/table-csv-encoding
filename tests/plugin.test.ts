@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from 'obsidian-test-mocks/obsidian';
 import { normalizePath, type Editor } from 'obsidian';
 import type { SponsorsManager } from '../src/license/index';
-import { encodeTableCsv, markdownCsvTables, csvFileStem } from '../src/core/index';
+import { encodeTableCsv, markdownCsvTables, csvFileStem, splitMarkdownCsvRow } from '../src/core/index';
 import vectors from './vectors/table-csv-encoding.json';
 import { runAcceptanceCase } from './scenarios';
 import TableCsvEncodingPlugin, { vaultFolder } from '../src/main';
@@ -178,4 +178,69 @@ describe('settings', () => {
   const p = plugin(); await p.loadSettings(); expect(p.settings).toEqual(DEFAULT_SETTINGS);
  });
  it('finds no table in ordinary prose', () => expect(markdownCsvTables('A note without a table.')).toEqual([]));
+});
+
+describe('defensive edge cases', () => {
+ it('handles null, undefined, and empty inputs in core table parsers and encoders', () => {
+  expect(markdownCsvTables(null as never)).toEqual([]);
+  expect(markdownCsvTables(undefined as never)).toEqual([]);
+  expect(markdownCsvTables('')).toEqual([]);
+  expect(splitMarkdownCsvRow(null as never)).toEqual([]);
+  expect(splitMarkdownCsvRow(undefined as never)).toEqual([]);
+  expect(encodeTableCsv(null as never, options)).toBe('\uFEFF');
+  expect(encodeTableCsv([], { ...options, bom: false })).toBe('');
+  expect(encodeTableCsv([['A', null as never], [undefined as never, 'B']], null as never)).toBe('A,\r\n,B\r\n');
+ });
+
+ it('normalizes UTF-8 BOM, CRLF, and standalone CR line endings when scanning tables and frontmatter', () => {
+  const bomCrlf = '\uFEFF| Name | Value |\r\n| --- | --- |\r\n| Alpha | 1 |\r\n';
+  expect(markdownCsvTables(bomCrlf)).toEqual([{ line: 1, endLine: 3, rows: [['Name', 'Value'], ['Alpha', '1']], problem: null }]);
+  const crOnly = '| Name | Value |\r| --- | --- |\r| Beta | 2 |\r';
+  expect(markdownCsvTables(crOnly)).toEqual([{ line: 1, endLine: 3, rows: [['Name', 'Value'], ['Beta', '2']], problem: null }]);
+  const bomFrontmatter = '\uFEFF---\r\n| Ignored | Header |\r\n| --- | --- |\r\n---\r\n| Keep | Me |\r\n| --- | --- |\r\n| Yes | 1 |\r\n';
+  expect(markdownCsvTables(bomFrontmatter)).toEqual([{ line: 5, endLine: 7, rows: [['Keep', 'Me'], ['Yes', '1']], problem: null }]);
+ });
+
+ it('strips UTF-8 BOM and prefixes Windows reserved device names in csvFileStem', () => {
+  expect(() => csvFileStem(null as never)).toThrow('Enter a file name.');
+  expect(() => csvFileStem('\uFEFF')).toThrow('Enter a file name.');
+  expect(csvFileStem('\uFEFFreport.csv')).toBe('report');
+  expect(csvFileStem('CON.csv')).toBe('_CON');
+  expect(csvFileStem('nul')).toBe('_nul');
+  expect(csvFileStem('com1')).toBe('_com1');
+  expect(csvFileStem('LPT9')).toBe('_LPT9');
+ });
+
+ it('guards vaultFolder against null, BOM, Windows backslashes, and padded dot segments', () => {
+  expect(vaultFolder(null as never)).toBe('');
+  expect(vaultFolder(undefined as never)).toBe('');
+  expect(vaultFolder('\uFEFFBook\\Sub\\')).toBe('Book/Sub');
+  expect(() => vaultFolder('Book\\..\\Secret')).toThrow('dot segments');
+  expect(() => vaultFolder('Book/ . /Sub')).toThrow('dot segments');
+ });
+
+ it('rejects NaN and negative table indices in saveTable', async () => {
+  const p = plugin();
+  const file = p.app.vault.getFileByPath('Book/A.md')!;
+  await expect(p.saveTable({ getValue: () => source } as Editor, source, file, Number.NaN, 'Export', options)).rejects.toThrow('Choose a table.');
+  await expect(p.saveTable({ getValue: () => source } as Editor, source, file, -1, 'Export', options)).rejects.toThrow('Choose a table.');
+ });
+
+ it('guards normalizeSettings against non-object and array payloads', () => {
+  expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS);
+  expect(normalizeSettings(undefined)).toEqual(DEFAULT_SETTINGS);
+  expect(normalizeSettings([] as never)).toEqual(DEFAULT_SETTINGS);
+  expect(normalizeSettings('bad' as never)).toEqual(DEFAULT_SETTINGS);
+ });
+
+ it('hardens onunload cleanup even if modal.close throws', () => {
+  const p = plugin();
+  p.pro = { isPro: () => true } as SponsorsManager;
+  const close = vi.fn(() => { throw new Error('close failed'); });
+  p.modal = { close } as never;
+  expect(() => p.onunload()).not.toThrow();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(p.modal).toBeNull();
+  expect(p.pro).toBeNull();
+ });
 });

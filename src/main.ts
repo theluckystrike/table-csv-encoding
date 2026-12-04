@@ -13,8 +13,10 @@ export interface BatchSource { file: TFile; snapshot: string; outputs: BatchOutp
 export interface CsvBatch { sources: BatchSource[]; options: TableCsvOptions; folder: string; skipped: string[] }
 export const BATCH_SOURCE_LIMIT = 8 * 1024 * 1024;
 export function vaultFolder(value: string): string {
- if (value.split(/[\\/]/).some((part) => part === '..' || part === '.')) throw new Error('Use a vault folder path without dot segments.');
- const path = normalizePath(value.trim());
+ if (typeof value !== 'string') return '';
+ const trimmed = value.replace(/^\uFEFF/, '').trim();
+ if (trimmed.split(/[\\/]/).some((part) => part.trim() === '..' || part.trim() === '.')) throw new Error('Use a vault folder path without dot segments.');
+ const path = normalizePath(trimmed);
  return path === '/' ? '' : path;
 }
 
@@ -36,9 +38,14 @@ export default class TableCsvEncodingPlugin extends Plugin {
    this.registerInterval(window.setInterval(() => void pro.refresh(), 6 * 60 * 60 * 1000));
   });
  }
- onunload(): void { this.modal?.close(); this.modal = null; }
+ onunload(): void {
+  try { this.modal?.close(); } catch { /* ignore modal cleanup error on unload */ }
+  this.modal = null;
+  this.pro = null;
+ }
  openExport(editor: Editor): ExportModal | null {
-  this.modal?.close();
+  try { this.modal?.close(); } catch { /* ignore */ }
+  this.modal = null;
   const file = this.app.workspace.getActiveViewOfType(MarkdownView)?.file;
   if (!file) { new Notice('Open a Markdown note first.'); return null; }
   try {
@@ -47,9 +54,11 @@ export default class TableCsvEncodingPlugin extends Plugin {
   } catch (error) { new Notice(error instanceof Error ? error.message : 'The table scan failed.'); return null; }
  }
  openBatch(): BatchModal {
-  this.modal?.close(); const modal = new BatchModal(this.app, this); this.modal = modal; modal.open(); return modal;
+  try { this.modal?.close(); } catch { /* ignore */ }
+  const modal = new BatchModal(this.app, this); this.modal = modal; modal.open(); return modal;
  }
  async saveTable(editor: Editor, snapshot: string, source: TFile, index: number, stem: string, options: TableCsvOptions, expectedPath = source.path): Promise<string> {
+  if (!Number.isInteger(index) || index < 0) throw new Error('Choose a table.');
   if (source.path !== expectedPath) throw new Error('The source note moved. Close this preview and open it again.');
   if (editor.getValue() !== snapshot) throw new Error('The note changed. Close this preview and open it again.');
   const table = markdownCsvTables(snapshot)[index];
@@ -84,7 +93,7 @@ export default class TableCsvEncodingPlugin extends Plugin {
    for (const [index, table] of tables.entries()) {
     if (table.problem) { batch.skipped.push(`${file.path}, table ${index + 1}: ${table.problem}`); continue; }
     const relative = folder ? file.path.slice(folder.length + 1) : file.path;
-    const base = csvFileStem(relative.replace(/\.md$/i, '').replace(/\//g, '__') + '-table-' + (index + 1));
+    const base = csvFileStem(relative.replace(/\.md$/i, '').replace(/[\\/]/g, '__') + '-table-' + (index + 1));
     let name = base + '.csv'; let serial = 2;
     while (names.has(name.toLowerCase())) name = base + '-' + serial++ + '.csv';
     names.add(name.toLowerCase());

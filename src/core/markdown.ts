@@ -13,7 +13,8 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 /** Splits text into lines (keeps "\r" out of the text) and marks frontmatter and fenced code. */
 export function scanLines(text: string): LineInfo[] {
-	const raw = text.split('\n');
+	if (typeof text !== 'string') return [];
+	const raw = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
 	const out: LineInfo[] = [];
 	let inFront = false;
 	let fence: string | null = null;
