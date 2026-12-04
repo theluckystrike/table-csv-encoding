@@ -28,7 +28,24 @@ export class TableCsvSettingTab extends PluginSettingTab {
   return [
    { name: 'Output folder', desc: 'Use an existing vault folder. Leave empty to use the source note folder.', control: { type: 'text', key: 'outputFolder', defaultValue: '' } },
    { name: 'Folder for Pro batches', desc: 'An empty path scans the vault.', control: { type: 'text', key: 'batchFolder', defaultValue: '' } },
-   { name: 'Pro catalog value', visible: () => !this.owner.pro || proNoticeKind(this.owner.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'table-csv-encoding', surface: 'settings', detail: PRO_UI.proSummary }); } }, ...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
+   {
+    name: 'Pro catalog value',
+    visible: () => !this.owner.pro || proNoticeKind(this.owner.pro) === 'pitch',
+    render: (setting: Setting) => {
+     setting.settingEl.empty();
+     renderProValueCard(setting.settingEl, {
+      pluginId: 'table-csv-encoding',
+      surface: 'settings',
+      detail: PRO_UI.proSummary,
+      proFeatures: [
+       'Scan a folder and its subfolders to export all Markdown tables in one batch',
+       'Preview planned CSV filenames, malformed tables, and skipped notes before writing',
+       'Write batch outputs to a new vault folder without overwriting existing files',
+      ],
+     });
+    },
+   },
+   ...(this.owner.pro ? sponsorsSettingItems(this.owner.pro, PRO_UI) : []),
   ];
  }
 }
